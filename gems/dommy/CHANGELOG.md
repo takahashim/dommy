@@ -16,6 +16,7 @@
 - A form's action and a `<meta http-equiv=refresh>` URL are parsed against the document's base URL and in its encoding, so `<base href>` applies and `url=/a b` is followed.
 - A module specifier resolves as HTML's "resolve a module specifier" does: `./a b.js` and `./日.js` load, any absolute URL is a URL rather than a bare specifier, and a `data:` module runs.
 - `Response#url` and `XMLHttpRequest#responseURL` leave out the URL's fragment.
+- `Dommy::URL` and `URLSearchParams` read a String in any encoding as the text it holds: a Shift_JIS `"/あ"` is `/%E3%81%82` rather than its Shift_JIS bytes `/%82%A0`, a UTF-16LE String parses rather than raising `Encoding::CompatibilityError`, and an invalid byte sequence becomes U+FFFD rather than raising `ArgumentError`. A binary String is read as UTF-8, as before.
 
 ## 0.17.0 — 2026-10-20
 

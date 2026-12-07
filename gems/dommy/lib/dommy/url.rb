@@ -144,7 +144,7 @@ module Dommy
   end
 
   def search=(value)
-    v = value.to_s
+    v = Internal::UrlParser.usv(value)
     if v.empty?
       @record.query = nil
     else
@@ -161,7 +161,7 @@ module Dommy
   end
 
   def hash=(value)
-    v = value.to_s
+    v = Internal::UrlParser.usv(value)
     if v.empty?
       @record.fragment = nil
     else
@@ -182,7 +182,7 @@ module Dommy
     return if cannot_have_credentials?
 
     set = Internal::UrlParser.method(:userinfo_set?)
-    @record.username = value.to_s.each_char.map { |ch| Internal::UrlParser.pe(ch, set) }.join
+    @record.username = Internal::UrlParser.usv(value).each_char.map { |ch| Internal::UrlParser.pe(ch, set) }.join
   end
 
   def password
@@ -193,7 +193,7 @@ module Dommy
     return if cannot_have_credentials?
 
     set = Internal::UrlParser.method(:userinfo_set?)
-    @record.password = value.to_s.each_char.map { |ch| Internal::UrlParser.pe(ch, set) }.join
+    @record.password = Internal::UrlParser.usv(value).each_char.map { |ch| Internal::UrlParser.pe(ch, set) }.join
   end
 
   def to_s
@@ -455,16 +455,16 @@ module Dommy
             raise Bridge::TypeError, "Failed to construct 'URLSearchParams': each pair must have exactly two elements"
           end
 
-          [pair[0].to_s, pair[1].to_s]
+          [usv(pair[0]), usv(pair[1])]
         end
       when Hash
-        input.map { |k, v| [k.to_s, v.to_s] }
+        input.map { |k, v| [usv(k), usv(v)] }
       else
         # The public `new URLSearchParams(str)` strips a single leading "?".
         # But when we're owner-backed (initialized from a URL's already-extracted
         # query), a leading "?" is literal query data — e.g. `??a=b` stores query
         # "?a=b", whose first name is "?a" — so it must be kept.
-        s = input.to_s
+        s = usv(input)
         s = s.sub(/^\?/, "") if @owner.nil?
         return [] if s.empty?
 
@@ -494,8 +494,10 @@ module Dommy
     # USVString coercion for name/value arguments. JS null arrives as Ruby nil
     # and must stringify to "null" (ToString(null)), not "".
     def stringify(value)
-      value.nil? ? "null" : value.to_s
+      value.nil? ? "null" : usv(value)
     end
+
+    def usv(value) = Internal::UrlParser.usv(value)
 
     def notify
       @owner&.__internal_notify_params_changed__

@@ -107,10 +107,10 @@ module Dommy
       # A parse of strings is remembered (PARSES); one against a record is
       # not.
       def parse(input, base_input = nil, encoding: nil)
-        input = input.to_s
+        input = usv(input)
         return run(input, base_input, encoding: encoding) if base_input.is_a?(Record)
 
-        base = base_input&.to_s
+        base = base_input.nil? ? nil : usv(base_input)
         PARSES.fetch(input, base, encoding) { run(input, base && run(base, nil), encoding: encoding) }
       end
 
@@ -120,7 +120,7 @@ module Dommy
       # a setter stops, and raises Failure where the spec returns failure,
       # before it has touched `url`.
       def parse_with_override(input, url, state)
-        run(input.to_s, nil, url: url, state_override: state)
+        run(usv(input), nil, url: url, state_override: state)
       end
 
       # `input` parsed against `base` (a String, a Record or nil) and
@@ -166,6 +166,35 @@ module Dommy
       # would also hand BasicParser `parse` / `run` — the entry points that build
       # a BasicParser — which is not a vocabulary a parser state should reach for.
       module Syntax
+        # WebIDL's USVString conversion for a Ruby String: `value` as a UTF-8
+        # String of Unicode scalar values, which is what the parser reads.
+        # A String in another encoding (Shift_JIS, UTF-16LE) is transcoded,
+        # a binary one is read as UTF-8, and a byte sequence that is not
+        # valid becomes U+FFFD, as a lone surrogate does in WebIDL. Without
+        # this, a Shift_JIS path was percent-encoded as its Shift_JIS bytes,
+        # and invalid UTF-8 raised ArgumentError out of the parser.
+        def usv(value)
+          s = value.to_s
+          return s if s.encoding == ::Encoding::UTF_8 && s.valid_encoding?
+
+          case s.encoding
+          when ::Encoding::UTF_8
+            # invalid; scrubbed below
+          when ::Encoding::BINARY, ::Encoding::US_ASCII
+            s = s.dup.force_encoding(::Encoding::UTF_8)
+          else
+            s =
+              begin
+                s.encode(::Encoding::UTF_8, invalid: :replace, undef: :replace, replace: "\u{FFFD}")
+              rescue ::Encoding::ConverterNotFoundError
+                # No transcoder (a dummy encoding such as UTF-7): its bytes
+                # are read as UTF-8, as a binary String's are.
+                s.dup.force_encoding(::Encoding::UTF_8)
+              end
+          end
+          s.scrub("\u{FFFD}")
+        end
+
         # ===== percent-encode sets =====
 
         def c0?(cp) = cp <= 0x1F || cp > 0x7E
