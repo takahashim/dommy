@@ -17,6 +17,8 @@
 - A module specifier resolves as HTML's "resolve a module specifier" does: `./a b.js` and `./日.js` load, any absolute URL is a URL rather than a bare specifier, and a `data:` module runs.
 - `Response#url` and `XMLHttpRequest#responseURL` leave out the URL's fragment.
 - `Dommy::URL` and `URLSearchParams` read a String in any encoding as the text it holds: a Shift_JIS `"/あ"` is `/%E3%81%82` rather than its Shift_JIS bytes `/%82%A0`, a UTF-16LE String parses rather than raising `Encoding::CompatibilityError`, and an invalid byte sequence becomes U+FFFD rather than raising `ArgumentError`. A binary String is read as UTF-8, as before.
+- A domain whose `xn--` label decodes to a label not in NFC fails (`http://xn--a-xbb.日本/`), as UTS #46 requires.
+- On a Ruby whose Unicode is older than Dommy's IDNA tables (Ruby 3.3 and 3.4 have Unicode 15.0, the tables 17.0), a domain with a code point that Ruby does not know fails, rather than being normalized by Ruby's older NFC into a different host (`U+105D2 U+0307` was `xn--rsa5163k` there and is `xn--ev8c` on Ruby 4.0).
 
 ## 0.17.0 — 2026-10-20
 

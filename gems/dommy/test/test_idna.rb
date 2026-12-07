@@ -277,4 +277,28 @@ class TestIDNA < Minitest::Test
     # `١` (Arabic-Indic 1) + `۱` (Extended Arabic-Indic 1) — §4.6/§4.7.
     assert_raises(Dommy::Internal::IDNA::Error) { I.to_ascii("١۱.test") }
   end
+
+  # UTS #46 §4.1 criterion 1: a label decoded from an A-label must be in NFC.
+  # "xn--a-xbb" decodes to "a" U+0301, whose NFC is "á" ("xn--1ca"). The
+  # domain needs a non-ASCII label too, or the URL parser's ASCII shortcut
+  # never runs UTS #46.
+  def test_a_label_not_in_nfc_rejected
+    assert_raises(Dommy::Internal::IDNA::Error) { I.to_ascii("xn--a-xbb.日本") }
+    assert_equal("xn--1ca.xn--wgv71a", I.to_ascii("xn--1ca.日本"))
+    assert_nil(Dommy::URL.parse("http://xn--a-xbb.日本/"))
+  end
+
+  # NFC comes from String#unicode_normalize, of the running Ruby's Unicode.
+  # U+105D2 U+0307 composes to U+105C9 from Unicode 16 on; a Ruby that does
+  # not know U+105C9 cannot normalize it, so the domain fails instead of
+  # becoming another host ("xn--rsa5163k").
+  def test_nfc_newer_than_ruby_fails_instead_of_differing
+    if "\u{105C9}".match?(/\p{Cn}/)
+      assert_raises(Dommy::Internal::IDNA::Error) { I.to_ascii("\u{105D2}\u{0307}") }
+      assert_raises(Dommy::Internal::IDNA::Error) { I.to_ascii("a\u{11382}\u{113C9}") }
+    else
+      assert_equal("xn--ev8c", I.to_ascii("\u{105D2}\u{0307}"))
+      assert_equal("xn--a-c78i", I.to_ascii("a\u{11382}\u{113C9}"))
+    end
+  end
 end

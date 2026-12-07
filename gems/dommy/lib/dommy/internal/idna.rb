@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "rbconfig"
+
 require_relative "idna_data"
 
 module Dommy
@@ -86,6 +88,15 @@ module Dommy
       class Error < StandardError
       end
 
+      # The code points the running Ruby's Unicode leaves unassigned. NFC
+      # here is String#unicode_normalize, whose tables are of that version
+      # (15.0 in Ruby 3.3 and 3.4), while the IDNA tables are of 17.0. NFC
+      # is stable for assigned code points, so only these can normalize
+      # differently: U+105D2 U+0307 composes to U+105C9 in Unicode 16 and
+      # later, and an older Ruby leaves it alone, which would make a valid
+      # but different host. A domain holding one fails instead.
+      UNKNOWN_TO_RUBY = /\p{Cn}/
+
       # `domain` → ASCII-only form. Returns nil for nil input.
       #
       # `check_hyphens` / `verify_dns_length` default to the strict
@@ -98,7 +109,7 @@ module Dommy
         return domain if domain.nil?
 
         mapped = uts46_map(domain.to_s)
-        normalized = mapped.unicode_normalize(:nfc)
+        normalized = nfc(mapped)
         labels = normalized.split(".", -1)
 
         validate_no_empty_intermediate(labels) if verify_dns_length
@@ -238,9 +249,24 @@ module Dommy
         end
       end
 
+      # The NFC of `str`, or Error when the running Ruby cannot tell it
+      # (UNKNOWN_TO_RUBY).
+      def self.nfc(str)
+        if (unknown = str[UNKNOWN_TO_RUBY])
+          raise(
+            Error,
+            "U+#{unknown.ord.to_s(16).upcase} is not in the Unicode #{RbConfig::CONFIG["UNICODE_VERSION"]} of this Ruby"
+          )
+        end
+
+        str.unicode_normalize(:nfc)
+      end
+
       # After ACE-decoding an A-label, every code point in the
       # resulting U-label must itself be IDNA :valid — `:mapped`,
-      # `:ignored`, or `:disallowed` are not allowed at this stage.
+      # `:ignored`, or `:disallowed` are not allowed at this stage —
+      # and the label must be in NFC (UTS #46 §4.1 criterion 1), which
+      # Processing step 2 does not establish for a decoded label.
       def self.validate_decoded_u_label(label)
         label.each_codepoint do |cp|
           row = IDNAData.lookup(IDNAData::IDNA_MAPPING, cp)
@@ -252,6 +278,9 @@ module Dommy
             "A-label decodes to invalid code point U+#{cp.to_s(16).upcase} (status #{status})"
           )
         end
+        return if nfc(label) == label
+
+        raise Error, "A-label decodes to a label not in NFC: #{label.inspect}"
       end
 
       # Round-trip invariant: re-encoding the U-label must produce
